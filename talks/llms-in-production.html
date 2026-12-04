@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Talk resources: twelve checks for every LLM call site, the slides and the sources from the talk by Vasil Kulakov at DevFest Munich, December 2026.">
+    <title>Cost-Optimized, Robust LLMs in Production — Vasil Kulakov</title>
+    <link rel="canonical" href="https://vasiliy.pro/talks/llms-in-production.html">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../css/site.css">
+    <script>(function(){try{var t=localStorage.getItem('theme');if(t==='dark'||t==='light')document.documentElement.setAttribute('data-theme',t);}catch(e){}})();</script>
+</head>
+<body>
+
+<header class="site-header">
+    <div class="wrap">
+        <a class="brand" href="/">Vasil Kulakov</a>
+        <nav class="site-nav">
+            <a href="/#work">Work</a>
+            <a href="../blog/Vasil.Kulakov.pdf" target="_blank" rel="noopener">CV</a>
+            <a href="/#contact">Contact</a>
+            <button class="theme-toggle" type="button" aria-label="Switch theme" title="Switch theme">
+                <svg class="icon-moon" width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M17 12.3A7.3 7.3 0 0 1 7.7 3a7.5 7.5 0 1 0 9.3 9.3Z"></path></svg>
+                <svg class="icon-sun" width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="3.6"></circle><path d="M10 1.6v2M10 16.4v2M18.4 10h-2M3.6 10h-2M15.9 4.1l-1.4 1.4M5.5 14.5l-1.4 1.4M15.9 15.9l-1.4-1.4M5.5 5.5 4.1 4.1"></path></svg>
+            </button>
+        </nav>
+    </div>
+</header>
+
+<div class="wrap crumb">
+    <a href="/"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 8 H3"></path><path d="M7 4 L3 8 L7 12"></path></svg> Back home</a>
+</div>
+
+<main class="talk wrap">
+    <div class="case-kicker">Talk &middot; DevFest Munich 2026 &middot; December 5, 2026</div>
+    <h1 class="talk-title">Cost-Optimized, Robust LLMs in Production</h1>
+    <p class="talk-intro">Fallbacks, budgets, local models and safe agents. Here are the twelve checks from the talk, the slides, a script you can run, and every source behind the numbers on the slides.</p>
+    <div class="talk-author">
+        <img src="../i/me.jpg" alt="Vasil Kulakov">
+        <div>
+            <div class="name">Vasil Kulakov</div>
+            <div class="role">Builds Keystone, an open-source LLM gateway</div>
+        </div>
+        <a href="https://www.linkedin.com/in/vasiliy-kulakov" target="_blank" rel="noopener noreferrer">LinkedIn &rarr;</a>
+    </div>
+
+    <div class="topic-card">
+        <h3 class="topic-title">Slides and code</h3>
+        <p class="topic-description">The line every talk starts from: <code>client.models.generate_content(model="gemini-2.5-pro", contents=prompt)</code>. It quietly decides who answers, what the call may cost, where it runs and what it may touch. The practices below take those decisions out of the code and put them in one place.</p>
+        <ul class="library-list">
+            <li class="library-item">
+                <div class="library-name">Slides (PDF)</div>
+                <a href="llms-in-production/slides.pdf" class="library-link">llms-in-production/slides.pdf</a>
+                <div class="library-description">All 19 slides: the 16 from the talk and three appendix slides with code (practices 10–12).</div>
+            </li>
+            <li class="library-item">
+                <div class="library-name">The 402 demo, as a script</div>
+                <a href="llms-in-production/chain.py" class="library-link">llms-in-production/chain.py</a>
+                <div class="library-description">A fallback chain over two local mock vendors: <code>python3 chain.py naive</code> gives up on 402, <code>python3 chain.py owners</code> moves on. No network, no keys.</div>
+            </li>
+            <li class="library-item">
+                <div class="library-name">Keystone (KTMS)</div>
+                <a href="https://github.com/ai-process/ktms" target="_blank" rel="noopener" class="library-link" style="display:block">https://github.com/ai-process/ktms</a>
+                <div class="library-description">The open-source gateway where we do most of these practices: Apache 2.0, one Go binary. A star helps a small project.</div>
+            </li>
+        </ul>
+    </div>
+
+    <div class="topic-card">
+        <h3 class="topic-title">Twelve checks for every LLM call site</h3>
+        <p class="topic-description">Pick one service, find every call to a model, and go down the list. Practices 1&ndash;9 were on stage; 10&ndash;12 are in the slides&rsquo; appendix.</p>
+        <ul class="library-list">
+            <li class="library-item">
+                <div class="library-name">1 &middot; Say what the call needs, not which model</div>
+                <div class="library-description">The code sends a topic and a level (medical: basic); one place picks the closest model that meets it, then the cheapest. <b>Check:</b> <code>grep -rn 'gemini-\|gpt-\|claude-' src/</code> finds nothing outside one config file.</div>
+            </li>
+            <li class="library-item">
+                <div class="library-name">2 &middot; Prove the next model on shadow traffic</div>
+                <div class="library-description">A test set first (a few hundred real prompts from your logs, with the answers you expect), then a share of live calls mirrored to the candidate with a judge, then a canary keyed by user ID. <b>Check:</b> no switch without a week of judge results: primary, shadow, tie.</div>
+            </li>
+            <li class="library-item">
+                <div class="library-name">3 &middot; Log the model that answered</div>
+                <div class="library-description">The model you ask for is not always the one that answers, and you pay for the one that does. <b>Check:</b> <code>GROUP BY requested, answered</code>; if they never differ, you log the wrong field.</div>
+            </li>
+            <li class="library-item">
+                <div class="library-name">4 &middot; Thinking tokens are output tokens</div>
+                <div class="library-description">Set the thinking level per need, the lowest that still passes your test set. The output limit counts the thinking too: set it too low, and you pay for thinking with an empty answer. <b>Check:</b> thinking tokens as a share of output, per need.</div>
+            </li>
+            <li class="library-item">
+                <div class="library-name">5 &middot; Cache the stable prefix, batch what can wait</div>
+                <div class="library-description">No timestamp or request ID in the first line of the prompt; anything that can wait a day goes to a batch API. <b>Check:</b> cached tokens as a share of input tokens, per service.</div>
+            </li>
+            <li class="library-item">
+                <div class="library-name">6 &middot; 402 means switch vendors, not give up</div>
+                <div class="library-description">400, 413, 422: return it. 401, 402, 403: next vendor and an alert. 429, 5xx, timeout: retry, then the next vendor. <b>Check:</b> a fake vendor that answers 402 gives an answer from the next vendor and exactly one alert.</div>
+            </li>
+            <li class="library-item">
+                <div class="library-name">7 &middot; Put the RAM you already bought to work</div>
+                <div class="library-description">Laptops join a pool with the owner&rsquo;s schedule, a pause and a usage log; the cloud takes over when no laptop is free. <b>Check:</b> close a laptop&rsquo;s lid during a load test: errors stay at zero, the cloud&rsquo;s share goes up.</div>
+            </li>
+            <li class="library-item">
+                <div class="library-name">8 &middot; Restricted data never falls back to the cloud</div>
+                <div class="library-description">The call says what data it carries; restricted calls run only on machines you own, or fail. <b>Check:</b> stop the local models, make a restricted call, expect an error, in CI.</div>
+            </li>
+            <li class="library-item">
+                <div class="library-name">9 &middot; Break one leg of the lethal trifecta</div>
+                <div class="library-description">Private data, untrusted content, a way to talk to the outside: no agent gets all three. <b>Check:</b> one row per agent, three columns for the legs, no row with three ticks.</div>
+            </li>
+            <li class="library-item">
+                <div class="library-name">10 &middot; Retry with a budget, then move on</div>
+                <div class="library-description">One deadline per call; a <code>Retry-After</code> longer than the time left means the next vendor; request errors don&rsquo;t open the breaker. <b>Check:</b> breaker state per vendor on a dashboard.</div>
+            </li>
+            <li class="library-item">
+                <div class="library-name">11 &middot; A key per service, who and why on every call</div>
+                <div class="library-description">One usage event per call: service, team, user, action, needs, the model that answered, four kinds of tokens. <b>Check:</b> name the feature behind yesterday&rsquo;s most expensive hour in under five minutes.</div>
+            </li>
+            <li class="library-item">
+                <div class="library-name">12 &middot; Limits that say no before the invoice does</div>
+                <div class="library-description">Money per key, output tokens per call, steps and tool calls per agent, and a written fail-open or fail-closed decision. <b>Check:</b> a one-euro cap in staging returns the right error.</div>
+            </li>
+        </ul>
+    </div>
+
+    <div class="topic-card">
+        <h3 class="topic-title">Sources</h3>
+        <p class="topic-description">Every number on the slides, with the page it came from. Checked between November 12 and December 1, 2026.</p>
+        <ul class="library-list">
+            <li class="library-item">
+                <div class="library-name">Models change under you</div>
+                <a href="https://aistudio.google.com/docs/deprecations" target="_blank" rel="noopener" class="library-link" style="display:block">Gemini API: deprecations</a>
+                <a href="https://developers.openai.com/api/docs/deprecations" target="_blank" rel="noopener" class="library-link" style="display:block">OpenAI: deprecations and notice periods</a>
+                <a href="https://platform.claude.com/docs/en/about-claude/model-deprecations" target="_blank" rel="noopener" class="library-link" style="display:block">Anthropic: model deprecations and API versions</a>
+                <a href="https://aistudio.google.com/api-reference/generate-content" target="_blank" rel="noopener" class="library-link" style="display:block">Gemini API: modelVersion in the response</a>
+            </li>
+            <li class="library-item">
+                <div class="library-name">The bill</div>
+                <a href="https://aistudio.google.com/docs/thinking" target="_blank" rel="noopener" class="library-link" style="display:block">Gemini: thinking, pricing and token limits</a>
+                <a href="https://aistudio.google.com/docs/caching" target="_blank" rel="noopener" class="library-link" style="display:block">Gemini: implicit caching</a>
+                <a href="https://aistudio.google.com/docs/batch-api" target="_blank" rel="noopener" class="library-link" style="display:block">Gemini: Batch API</a>
+                <a href="https://data.finops.org/" target="_blank" rel="noopener" class="library-link" style="display:block">FinOps Foundation: State of FinOps 2026</a>
+                <a href="https://genai.owasp.org/llmrisk/llm102025-unbounded-consumption/" target="_blank" rel="noopener" class="library-link" style="display:block">OWASP LLM10:2025 Unbounded Consumption</a>
+            </li>
+            <li class="library-item">
+                <div class="library-name">Local models</div>
+                <a href="https://www.androidheadlines.com/2026/11/sam-altman-rebrands-ram-altman-ram-quote.html" target="_blank" rel="noopener" class="library-link" style="display:block">&ldquo;RAM Altman&rdquo;, November 2026</a>
+                <a href="https://www.trendforce.com/presscenter/news/20260202-12911.html" target="_blank" rel="noopener" class="library-link" style="display:block">TrendForce: DRAM contract prices, Q1 2026</a>
+                <a href="https://ai.google.dev/gemma/docs/core" target="_blank" rel="noopener" class="library-link" style="display:block">Gemma 4: memory at 4-bit</a>
+                <a href="https://github.com/ggml-org/llama.cpp/discussions/4167" target="_blank" rel="noopener" class="library-link" style="display:block">llama.cpp: Apple Silicon benchmark</a>
+                <a href="https://wordsrated.com/harry-potter-stats/" target="_blank" rel="noopener" class="library-link" style="display:block">Harry Potter word counts</a>
+                <a href="https://help.openai.com/en/articles/4936856-what-are-tokens-and-how-to-count-them" target="_blank" rel="noopener" class="library-link" style="display:block">OpenAI: tokens and words</a>
+            </li>
+            <li class="library-item">
+                <div class="library-name">Failures and agents</div>
+                <a href="https://status.cloud.google.com/incidents/ow5i3PPK96RduMcb1SsW" target="_blank" rel="noopener" class="library-link" style="display:block">Google Cloud: Service Control incident, June 2025</a>
+                <a href="https://www.anthropic.com/engineering/a-postmortem-of-three-recent-issues" target="_blank" rel="noopener" class="library-link" style="display:block">Anthropic: a postmortem of three recent issues</a>
+                <a href="https://simonwillison.net/2025/Jun/16/the-lethal-trifecta/" target="_blank" rel="noopener" class="library-link" style="display:block">Simon Willison: the lethal trifecta</a>
+                <a href="https://invariantlabs.ai/blog/mcp-github-vulnerability" target="_blank" rel="noopener" class="library-link" style="display:block">Invariant Labs: GitHub MCP toxic agent flow</a>
+            </li>
+            <li class="library-item">
+                <div class="library-name">Gateways compared</div>
+                <a href="https://github.com/ai-process/ktms#resource-footprint" target="_blank" rel="noopener" class="library-link" style="display:block">Our benchmark, October 20, 2026</a>
+                <a href="https://docs.litellm.ai/docs/proxy/auto_routing" target="_blank" rel="noopener" class="library-link" style="display:block">LiteLLM: auto routing</a>
+                <a href="https://docs.litellm.ai/docs/auto_router/evaluate" target="_blank" rel="noopener" class="library-link" style="display:block">LiteLLM: judging the auto router on shadow traffic</a>
+                <a href="https://docs.litellm.ai/docs/traffic_mirroring" target="_blank" rel="noopener" class="library-link" style="display:block">LiteLLM: traffic mirroring</a>
+                <a href="https://docs.litellm.ai/docs/proxy/tag_routing" target="_blank" rel="noopener" class="library-link" style="display:block">LiteLLM: tag routing</a>
+                <a href="https://docs.litellm.ai/docs/mcp_control" target="_blank" rel="noopener" class="library-link" style="display:block">LiteLLM: MCP permissions</a>
+                <a href="https://portkey.ai/docs/product/ai-gateway/fallbacks" target="_blank" rel="noopener" class="library-link" style="display:block">Portkey: fallbacks</a>
+                <a href="https://developer.konghq.com/plugins/ai-proxy-advanced/reference/" target="_blank" rel="noopener" class="library-link" style="display:block">Kong AI Gateway: AI Proxy Advanced, failover criteria</a>
+                <a href="https://docs.getbifrost.ai/features/fallbacks" target="_blank" rel="noopener" class="library-link" style="display:block">Bifrost: retries and fallbacks</a>
+                <a href="https://apisix.apache.org/docs/apisix/plugins/ai-proxy-multi/" target="_blank" rel="noopener" class="library-link" style="display:block">Apache APISIX: ai-proxy-multi</a>
+                <a href="https://aigateway.envoyproxy.io/docs/capabilities/inference/" target="_blank" rel="noopener" class="library-link" style="display:block">Envoy AI Gateway: inference pools</a>
+            </li>
+        </ul>
+    </div>
+
+    <p class="topic-description"><b>AI disclosure.</b> Idea: human. Text: human. Spelling and timing check: AI*. Graphics and slides: AI*. <br>* Antigravity + Claude, talking to each other through the KTMS inbox service.</p>
+</main>
+
+<footer class="site-footer" id="contact">
+    <div class="wrap">
+        <div class="footer-main">
+            <div class="footer-title">Let&rsquo;s talk.</div>
+            <div class="footer-sub">Based in Munich &mdash; available for hybrid presence in any city in Germany.</div>
+            <div class="footer-actions">
+                <a class="btn btn-primary" href="mailto:vasily.kulakov@gmail.com">Email</a>
+                <a class="btn btn-ghost" href="https://www.linkedin.com/in/vasiliy-kulakov" rel="me">LinkedIn</a>
+            </div>
+        </div>
+        <div class="footer-meta">
+            <div>&copy; 2026 Vasil Kulakov &middot; Munich, Bavaria</div>
+        </div>
+    </div>
+</footer>
+
+<script type="text/javascript">
+        var _gaq = _gaq || [];
+        _gaq.push(['_setAccount', 'UA-10786597-3']);
+        _gaq.push(['_trackPageview']);
+
+        (function () {
+            var ga = document.createElement('script');
+            ga.type = 'text/javascript';
+            ga.async = true;
+            ga.src = ('https:' == document.location.protocol ? 'https://ssl' : 'http://www') + '.google-analytics.com/ga.js';
+            var s = document.getElementsByTagName('script')[0];
+            s.parentNode.insertBefore(ga, s);
+        })();
+    </script>
+
+<script src="../js/theme.js"></script>
+
+</body>
+</html>
